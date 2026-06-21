@@ -1,0 +1,98 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Represents a swap cycle or project phase
+model Campaign {
+  id             String          @id @default(uuid())
+  name           String
+  status         String          @default("ACTIVE") // ACTIVE, COMPLETED
+  createdBy      String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  
+  masterVehicles MasterVehicle[]
+  swapRequests   SwapRequest[]
+  activeRecords  ActiveRecord[]
+}
+
+// Represents vehicle records uploaded by Admin from the Excel sheet.
+// These are vehicles eligible for a swap (i.e. new vehicles).
+model MasterVehicle {
+  id         String    @id @default(uuid())
+  vin        String    @unique
+  make       String?
+  model      String?
+  year       Int?
+  campaignId String?
+  campaign   Campaign? @relation(fields: [campaignId], references: [id])
+  createdAt  DateTime  @default(now())
+}
+
+// Represents the active, core state of GPS tracking (Old VIN & IMEI pairs).
+model ActiveRecord {
+  id        String    @id @default(uuid())
+  vin       String
+  imei      String
+  campaignId String?
+  campaign   Campaign? @relation(fields: [campaignId], references: [id])
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([vin, campaignId])
+  @@unique([imei, campaignId])
+}
+
+// Represents the multi-step swap request lifecycle.
+model SwapRequest {
+  id                 String    @id @default(uuid())
+  oldVin             String
+  imei               String
+  newVin             String
+  oldVinPhoto        String?   // Base64 or path to uploaded file
+  imeiPhoto          String?   // Base64 or path to uploaded file
+  newVinPhoto        String?   // Base64 or path to uploaded file
+  oldPlatePhoto      String?
+  newPlatePhoto      String?
+  extractedOldVin    String?
+  extractedImei      String?
+  extractedNewVin    String?
+  extractedOldPlate  String?
+  extractedNewPlate  String?
+  oldDriverName      String?
+  oldVehicleModel    String?
+  newDriverName      String?
+  newVehicleModel    String?
+  status             String    @default("PENDING_VALIDATION") // PENDING_VALIDATION, PENDING_ADMIN, PENDING_DX, COMPLETED, FAILED
+  validationError    String?
+  campaignId         String?
+  campaign           Campaign? @relation(fields: [campaignId], references: [id])
+  adminApprovedAt    DateTime?
+  dxConfirmedAt      DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+}
+
+// Represents application users for RBAC
+model User {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  passwordHash String
+  role         String   @default("TECHNICIAN") // TECHNICIAN, ADMIN, DX
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// System Audit Logs to track actions across the platform
+model AuditLog {
+  id        String   @id @default(uuid())
+  action    String
+  details   String
+  actor     String?
+  createdAt DateTime @default(now())
+}
